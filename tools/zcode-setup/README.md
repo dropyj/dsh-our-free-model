@@ -70,3 +70,32 @@ cd tools/zcode-setup
 脚本已用模拟 OFM 服务 + 模拟 ZCode 配置做过端到端自测（25 项断言全过）：首次写入、字段与清单映射、已有供应商保留、备份生成、Key 不外泄、重复运行幂等、`--dry-run` 不落盘、`--uninstall` 只删自己、服务未启动时拒绝写入且不改文件、`--force` 路径。
 
 尚未验证：在真实 ZCode 客户端里加载该配置后的实际对话与工具调用效果——请在自己机器上跑完后，在 ZCode 里选一个 OFM 模型做一个真实编码任务确认。
+
+## 注意事项（必读）
+
+### 一、ZCode 接入
+
+- **使用期间必须保持 OFM 服务运行。** ZCode 里配的只是一个指向本机服务的供应商条目，独立服务（或 dsh 插件网关）停了，模型立刻调不通，且报错看起来像模型本身的问题，先检查服务再怀疑配置。
+- **两种接法不要混用。** 独立服务默认端口 18900、数据目录 `~/.our-free-model`；dsh 插件网关端口 18899、数据目录 `~/.dsh/our-free-model`，两者的 Key 互相独立。用哪种接法，脚本就用哪种的参数（插件网关加 `--plugin-gateway`），写错目录会读不到 Key。
+- **Key 会以明文存在 ZCode 配置里。** 这是 ZCode 自定义供应商的标准存法（界面手工添加同样如此），`~/.zcode/v2/config.json` 不要分享、不要提交进任何仓库。OFM 侧轮换 Key 后，必须重跑本脚本刷新 ZCode 里的旧 Key。
+- **先让 ZCode 生成配置文件再跑脚本。** `config.json` 不存在时脚本会新建，但 ZCode 首次启动可能重写该文件把条目冲掉；顺序反了就重跑一次脚本即可。
+- **模型清单是跑脚本那一刻的快照。** OFM 上游新增/下线模型后，ZCode 里不会自动同步，需要重跑脚本刷新（幂等，重复跑安全）。
+- **兜底的上下文/输出值不是模型真实上限。** 上游没给参数的模型按 128000 / 16384 写入，个别模型实际能力与此不符时，用 `--default-context` / `--default-output` 调整，或直接改 `config.json` 里对应模型的 `limit`。
+- **免费车道的隐私边界来自上游。** 免费额度由上游单方面提供，可能限流、收费或下线；Kilo 免费池明确声明 prompt 可能被上游记录并用于改进服务，不要用免费车道发密码、密钥、个人身份信息或商业机密（详见 OFM 仓库的免责声明）。
+
+### 二、集成进 DeepSeek Harness（dropyj/deepseek-harness 的 integrate-our-free-model 分支）
+
+- **peer 版本范围不覆盖当前 harness 版本（最重要）。** OFM 2.9.2 对 `@deepseek-ai/dsh-llm`、`dsh-commands`、`dsh-credentials` 的 peer 范围只到 0.2.2-rc，而该 fork 已是 0.2.3-alpha.3。`pnpm install` 出现 peer 警告是预期的；插件在 0.2.3-alpha 上的运行时行为**尚未验证**，首次跑通前不要默认它可用——先开 Web 界面确认设置里有 Our Free Model 页面、模型列表里有免费模型，再做真实对话验证。
+- **首次 checkout 必须先跑普通 `pnpm install`。** 集成分支没有手改 `pnpm-lock.yaml`（手改必错），直接用 `--frozen-lockfile` 安装会失败；先普通 install 让 pnpm 补齐 OFM 依赖的解析，并把更新后的锁文件作为后续提交。
+- **只认带 scope 的 npm 包名。** 集成引用的是官方发布的 `@ebony-vinyl/dsh-our-free-model`；npm 上裸名 `dsh-our-free-model` 是第三方重打包、与源码不一致，不要替换使用。
+- **集成是可整体移除的。** 删除 `packages/bundle/web-app/presets/our-free-model.patch.yml`，并去掉 web-app `package.json` 里对应的三处登记（依赖、`dsh.bundle.patch`、`files`），即恢复原状。
+- **插件自带应用内升级。** OFM 有自己的签名升级链，集成进 bundle 后它仍可能自行热更新到新版本；升级后的版本与 harness 的兼容性同样受上面 peer 范围一条约束。
+
+### 三、构建 Windows 包
+
+- **只能在 Windows x64 上构建。** 官方打包文档明确 Linux 不是受支持的桌面发布目标；仓库自带的 Windows 打包工作流只跑在 DeepSeek 自己的自托管打包机上（带机器预设与 EV 签名令牌），fork 仓库里触发它只会一直排队，不要指望用 GitHub Actions 出包。
+- **构建机工具链要齐。** Node 24（CI 用 24，本仓库 engines 为 `^24.22.3 || >=26.13.1`）、pnpm 11.28.5（corepack 准备）、Git、PowerShell 7、Python、Visual C++ Build Tools 与 Windows SDK；先跑 `pnpm run package:desktop:win:x64:unsigned --check` 校验配置与工具，再正式打包。打包过程需要能访问 npm、GitHub release 资源与 nodejs.org。
+- **未签名包的定位是本机测试。** 产物带 DSH Local Build 标记、不含普通自动更新配置、不生成发布记录；首次运行会被 Windows SmartScreen 拦截（「更多信息 → 仍要运行」），不要把未签名包对外分发或当正式版使用，正式分发必须走签名流程。
+- **`.env.windows` 有两个必填要点。** 强制更新策略的服务源必须是真实 HTTPS origin（测试包同样必填）；`DOWNLOAD_TEST_RELEASE_ID` 是 32 位小写十六进制，同一批次的升级测试必须保持同一个值，换了值等于换了一条测试发布线。一键脚本 `build-windows-package.ps1` 会自动生成这两项，已有 `.env.windows` 时不会覆盖。
+- **版本号不要随手改。** 测试包版本跟随产品版本（当前 0.2.3-alpha.3）按官方规则追加日期序号；仓库文档要求打包前先确认完整版本字符串，不要用已发布过的版本号。
+- **装好后先验集成、再验功能。** 先确认设置里有 Our Free Model 页面、模型选择器里有免费模型（证明 OFM 依赖进了桌面运行时），再做真实对话；阶段日志在 `apps/desktop/.desktop-build/packaging-runs/`，打包失败先看那里。产物位于 `apps/desktop/.desktop-build/targets/win-x64/unsigned-artifacts/`。
