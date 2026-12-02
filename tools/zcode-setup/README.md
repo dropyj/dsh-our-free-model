@@ -83,10 +83,10 @@ cd tools/zcode-setup
 - **兜底的上下文/输出值不是模型真实上限。** 上游没给参数的模型按 128000 / 16384 写入，个别模型实际能力与此不符时，用 `--default-context` / `--default-output` 调整，或直接改 `config.json` 里对应模型的 `limit`。
 - **免费车道的隐私边界来自上游。** 免费额度由上游单方面提供，可能限流、收费或下线；Kilo 免费池明确声明 prompt 可能被上游记录并用于改进服务，不要用免费车道发密码、密钥、个人身份信息或商业机密（详见 OFM 仓库的免责声明）。
 
-### 二、集成进 DeepSeek Harness（dropyj/deepseek-harness 的 integrate-our-free-model 分支）
+### 二、集成进 DeepSeek Harness（已合入 dropyj/deepseek-harness 的 master）
 
 - **peer 版本范围不覆盖当前 harness 版本（最重要）。** OFM 2.9.2 对 `@deepseek-ai/dsh-llm`、`dsh-commands`、`dsh-credentials` 的 peer 范围只到 0.2.2-rc，而该 fork 已是 0.2.3-alpha.3。`pnpm install` 出现 peer 警告是预期的；插件在 0.2.3-alpha 上的运行时行为**尚未验证**，首次跑通前不要默认它可用——先开 Web 界面确认设置里有 Our Free Model 页面、模型列表里有免费模型，再做真实对话验证。
-- **首次 checkout 必须先跑普通 `pnpm install`。** 集成分支没有手改 `pnpm-lock.yaml`（手改必错），直接用 `--frozen-lockfile` 安装会失败；先普通 install 让 pnpm 补齐 OFM 依赖的解析，并把更新后的锁文件作为后续提交。
+- **首次 checkout master 必须先跑普通 `pnpm install`。** 合入 master 时没有手改 `pnpm-lock.yaml`（手改必错），直接用 `--frozen-lockfile` 安装会失败；先普通 install 让 pnpm 补齐 OFM 依赖的解析，并把更新后的锁文件作为后续提交。
 - **只认带 scope 的 npm 包名。** 集成引用的是官方发布的 `@ebony-vinyl/dsh-our-free-model`；npm 上裸名 `dsh-our-free-model` 是第三方重打包、与源码不一致，不要替换使用。
 - **集成是可整体移除的。** 删除 `packages/bundle/web-app/presets/our-free-model.patch.yml`，并去掉 web-app `package.json` 里对应的三处登记（依赖、`dsh.bundle.patch`、`files`），即恢复原状。
 - **插件自带应用内升级。** OFM 有自己的签名升级链，集成进 bundle 后它仍可能自行热更新到新版本；升级后的版本与 harness 的兼容性同样受上面 peer 范围一条约束。
